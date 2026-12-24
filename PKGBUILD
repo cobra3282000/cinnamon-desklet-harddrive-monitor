@@ -1,6 +1,6 @@
 # Maintainer: Darren
 pkgname=cinnamon-desklet-harddrive-monitor
-pkgver=1.0
+pkgver=1.3
 pkgrel=1
 pkgdesc="Cinnamon desklet to monitor hard drive / SSD read and write speeds"
 arch=('any')

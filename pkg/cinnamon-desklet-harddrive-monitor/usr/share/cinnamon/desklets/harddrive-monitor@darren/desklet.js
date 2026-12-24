@@ -27,6 +27,7 @@ HardDriveMonitorDesklet.prototype = {
         this.card_width = 265;
         this.row_spacing = 10;
         this.device_label = 'device';
+        this.show_dev_path = false;
 
         this.settings = new Settings.DeskletSettings(this, this.metadata.uuid, this.desklet_id);
         this.settings.bindProperty(Settings.BindingDirection.IN,
@@ -45,6 +46,8 @@ HardDriveMonitorDesklet.prototype = {
             "row-spacing", "row_spacing", this.on_settings_changed, null);
         this.settings.bindProperty(Settings.BindingDirection.IN,
             "device-label", "device_label", this.on_settings_changed, null);
+        this.settings.bindProperty(Settings.BindingDirection.IN,
+            "show-dev-path", "show_dev_path", this.on_settings_changed, null);
 
         // devices: array of device name strings
         // drive_widgets: array of { deviceLabel, readLabel, writeLabel }
@@ -89,6 +92,8 @@ HardDriveMonitorDesklet.prototype = {
     },
 
     getDeviceDisplayName: function(devname) {
+        let rawName = this.show_dev_path ? '/dev/' + devname : devname;
+
         if (this.device_label === 'model') {
             try {
                 let data = GLib.file_get_contents('/sys/block/' + devname + '/device/model');
@@ -97,7 +102,7 @@ HardDriveMonitorDesklet.prototype = {
                     if (model.length > 0) return model;
                 }
             } catch (e) {}
-            return devname;
+            return rawName;
         }
 
         if (this.device_label === 'label') {
@@ -119,10 +124,10 @@ HardDriveMonitorDesklet.prototype = {
                     }
                 }
             } catch (e) {}
-            return devname; // fallback — no label found
+            return rawName; // fallback — no label found
         }
 
-        return devname; // default: device name
+        return rawName; // default: device name
     },
 
     setupUI: function() {

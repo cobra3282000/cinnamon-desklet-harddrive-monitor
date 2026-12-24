@@ -72,6 +72,12 @@
         },
         "tooltip": "Show the raw device name, the drive model, or the filesystem label (the name you gave the drive when formatting)"
     },
+    "show-dev-path": {
+        "type": "checkbox",
+        "default": false,
+        "description": "Show as /dev/ Path",
+        "tooltip": "Prefix the device name with /dev/ (e.g. /dev/sda instead of sda) — only applies when Drive Label is set to Device Name, or as a fallback for Model/Label"
+    },
     "show-title": {
         "type": "checkbox",
         "default": true,
