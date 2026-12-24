@@ -80,6 +80,32 @@
     padding: 1px 0;
 }
 
+/* ── Usage text ─────────────────────────────────────────── */
+.hdd-monitor-usage {
+    color: #b8c4e8;
+    font-size: 11pt;
+    font-family: monospace;
+    padding: 3px 0 0 0;
+}
+
+.hdd-monitor-usage-light {
+    color: #4a5590;
+    font-size: 11pt;
+    font-family: monospace;
+    padding: 3px 0 0 0;
+}
+
+/* ── Usage bar track ───────────────────────────────────── */
+.hdd-monitor-bar-bg {
+    background-color: #1c2040;
+    border-radius: 4px;
+}
+
+.hdd-monitor-bar-bg-light {
+    background-color: #d2d8f2;
+    border-radius: 4px;
+}
+
 /* ── Row divider ────────────────────────────────────────── */
 .hdd-monitor-divider {
     background-color: #2a3060;

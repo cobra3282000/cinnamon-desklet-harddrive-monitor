@@ -1,6 +1,7 @@
 const Desklet = imports.ui.desklet;
 const St = imports.gi.St;
 const GLib = imports.gi.GLib;
+const Gio = imports.gi.Gio;
 const Mainloop = imports.mainloop;
 const Lang = imports.lang;
 const Settings = imports.ui.settings;
@@ -55,6 +56,7 @@ HardDriveMonitorDesklet.prototype = {
         this.devices = [];
         this.drive_widgets = [];
         this.prev_stats = {};
+        this.device_capacity = {};
         this.timeout = null;
 
         this.devices = this.detectDevices();
@@ -239,7 +241,33 @@ HardDriveMonitorDesklet.prototype = {
                 writeLabel.set_style('width: ' + (cardWidth - 12) + 'px; font-size: ' + this.font_size + 'pt; font-family: monospace;');
                 card.add(writeLabel);
 
-                this.drive_widgets.push({ deviceLabel: deviceLabel, readLabel: readLabel, writeLabel: writeLabel });
+                let usageClass = this.theme === 'light'
+                    ? 'hdd-monitor-usage-light'
+                    : 'hdd-monitor-usage';
+                let usageLabel = new St.Label({
+                    text: 'Used 0% \u00b7 0.0GB/0.0GB',
+                    style_class: usageClass
+                });
+                usageLabel.set_style('width: ' + (cardWidth - 12) + 'px; font-size: ' + Math.max(8, this.font_size - 2) + 'pt; font-family: monospace;');
+                card.add(usageLabel);
+
+                let barBgClass = this.theme === 'light'
+                    ? 'hdd-monitor-bar-bg-light'
+                    : 'hdd-monitor-bar-bg';
+                let barBg = new St.BoxLayout({ vertical: false, style_class: barBgClass });
+                barBg.set_style('width: ' + (cardWidth - 12) + 'px; height: 10px; margin-top: 4px;');
+                let barFill = new St.BoxLayout();
+                barFill.set_style('width: 0px; height: 10px; background-color: #57e89c; border-radius: 4px;');
+                barBg.add(barFill);
+                card.add(barBg);
+
+                this.drive_widgets.push({
+                    deviceLabel: deviceLabel,
+                    readLabel: readLabel,
+                    writeLabel: writeLabel,
+                    usageLabel: usageLabel,
+                    barFill: barFill
+                });
             }
         }
 
@@ -284,6 +312,74 @@ HardDriveMonitorDesklet.prototype = {
         return result;
     },
 
+    // Total capacity of a whole-disk device, in bytes — cached since it never changes
+    getDeviceCapacity: function(devname) {
+        if (this.device_capacity[devname] !== undefined) return this.device_capacity[devname];
+        let capacity = 0;
+        try {
+            let data = GLib.file_get_contents('/sys/block/' + devname + '/size');
+            if (data[0]) {
+                capacity = parseInt(data[1].toString().trim()) * 512;
+            }
+        } catch (e) {}
+        this.device_capacity[devname] = capacity;
+        return capacity;
+    },
+
+    // True if a partition name (e.g. sda1, nvme0n1p1) belongs to the given whole-disk device
+    partitionBelongsToDevice: function(partname, devname) {
+        if (partname === devname) return true;
+        if (devname.match(/^nvme\d+n\d+$/) || devname.match(/^mmcblk\d+$/)) {
+            let prefix = devname + 'p';
+            return partname.indexOf(prefix) === 0 && /^\d+$/.test(partname.substring(prefix.length));
+        }
+        return partname.indexOf(devname) === 0 && /^\d+$/.test(partname.substring(devname.length));
+    },
+
+    // Used bytes across every mounted partition belonging to this device
+    getDeviceUsedBytes: function(devname) {
+        let used = 0;
+        try {
+            let mounts = GLib.file_get_contents('/proc/mounts');
+            if (!mounts[0]) return used;
+
+            let lines = mounts[1].toString().split('\n');
+            for (let i = 0; i < lines.length; i++) {
+                let line = lines[i].trim();
+                if (!line) continue;
+                let parts = line.split(/\s+/);
+                if (parts.length < 2) continue;
+                let source = parts[0];
+                let mountpoint = parts[1];
+                if (source.indexOf('/dev/') !== 0) continue;
+
+                let partname = source.substring(5);
+                if (!this.partitionBelongsToDevice(partname, devname)) continue;
+
+                try {
+                    let file = Gio.File.new_for_path(mountpoint);
+                    let info = file.query_filesystem_info('filesystem::size,filesystem::free', null);
+                    let size = info.get_attribute_uint64('filesystem::size');
+                    let free = info.get_attribute_uint64('filesystem::free');
+                    used += (size - free);
+                } catch (e) {}
+            }
+        } catch (e) {
+            global.logError('HDD Monitor: Error reading mounts: ' + e);
+        }
+        return used;
+    },
+
+    formatBytes: function(bytes) {
+        let kb = bytes / 1024;
+        if (kb < 1024) return kb.toFixed(1) + 'KB';
+        let mb = kb / 1024;
+        if (mb < 1024) return mb.toFixed(1) + 'MB';
+        let gb = mb / 1024;
+        if (gb < 1024) return gb.toFixed(1) + 'GB';
+        return (gb / 1024).toFixed(2) + 'TB';
+    },
+
     formatSpeed: function(bytesPerSecond) {
         let kb = bytesPerSecond / 1024;
         if (kb < 1024) {
@@ -317,6 +413,18 @@ HardDriveMonitorDesklet.prototype = {
             }
 
             this.prev_stats[devname] = cur;
+
+            let capacity = this.getDeviceCapacity(devname);
+            let used = this.getDeviceUsedBytes(devname);
+            let percent = capacity > 0 ? Math.min(100, (used / capacity) * 100) : 0;
+
+            widgets.usageLabel.set_text('Used ' + percent.toFixed(0) + '% \u00b7 ' +
+                this.formatBytes(used) + '/' + this.formatBytes(capacity));
+
+            let barWidth = Math.round((this.card_width - 12) * (percent / 100));
+            let barColor = percent < 70 ? '#57e89c' : (percent < 90 ? '#f4c430' : '#ff4d4d');
+            widgets.barFill.set_style('width: ' + barWidth + 'px; height: 10px; ' +
+                'background-color: ' + barColor + '; border-radius: 4px;');
         }
 
         this.timeout = Mainloop.timeout_add(this.update_interval, Lang.bind(this, this.updateStats));
