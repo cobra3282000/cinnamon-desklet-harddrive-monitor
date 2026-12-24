@@ -5,8 +5,8 @@ pkgbase = cinnamon-desklet-harddrive-monitor
 xdata = pkgtype=pkg
 pkgver = 1.3-1
 pkgdesc = Cinnamon desklet to monitor hard drive / SSD read and write speeds
-url = https://gitlab.acreetionos.org/cobra3282000/harddrive-monitor
-builddate = 1791892057
+url = https://github.com/cobra3282000/cinnamon-desklet-harddrive-monitor
+builddate = 1798081302
 packager = Unknown Packager
 size = 19031
 arch = any
